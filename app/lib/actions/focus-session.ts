@@ -28,21 +28,48 @@ export async function startFocusSession(taskId: string | null): Promise<string> 
     }
 }
 
-export async function endFocusSession(sessionId: string): Promise<void> {
+export async function endFocusSession(
+    sessionId: string,
+    maxDurationSeconds?: number
+): Promise<void> {
     const userId = await getRequiredUserId();
+    const hasValidCap =
+        typeof maxDurationSeconds === 'number' &&
+        Number.isFinite(maxDurationSeconds) &&
+        maxDurationSeconds >= 0;
+
     try {
-        await sql`
-            UPDATE focus_sessions
-            SET
-                ended_at = NOW(),
-                duration_seconds = GREATEST(
-                    0,
-                    EXTRACT(EPOCH FROM (NOW() - started_at))::integer
-                )
-            WHERE id = ${sessionId}
-              AND user_id = ${userId}
-              AND ended_at IS NULL
-        `;
+        if (hasValidCap) {
+            const cap = Math.floor(maxDurationSeconds);
+            await sql`
+                UPDATE focus_sessions
+                SET
+                    ended_at = LEAST(NOW(), started_at + make_interval(secs => ${cap})),
+                    duration_seconds = LEAST(
+                        ${cap},
+                        GREATEST(
+                            0,
+                            EXTRACT(EPOCH FROM (NOW() - started_at))::integer
+                        )
+                    )
+                WHERE id = ${sessionId}
+                  AND user_id = ${userId}
+                  AND ended_at IS NULL
+            `;
+        } else {
+            await sql`
+                UPDATE focus_sessions
+                SET
+                    ended_at = NOW(),
+                    duration_seconds = GREATEST(
+                        0,
+                        EXTRACT(EPOCH FROM (NOW() - started_at))::integer
+                    )
+                WHERE id = ${sessionId}
+                  AND user_id = ${userId}
+                  AND ended_at IS NULL
+            `;
+        }
         revalidatePath('/?tab=report');
         revalidatePath('/');
     } catch (error) {

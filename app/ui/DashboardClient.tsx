@@ -4,6 +4,7 @@ import { Task } from "../lib/definition";
 import CountDownTimer from "./CountDown";
 import TaskForm from "./Tasks";
 import { createTask, updateTask, deleteTask, incrementTask } from "../lib/actions/tasks";
+import { SELECTED_TASK_STORAGE_KEY } from "../lib/timer-storage";
 import SettingsForm from "./Settings";
 
 
@@ -39,7 +40,21 @@ export default function DashboardClient({ tasks, user, tab = 'focus' }: { tasks 
             setLocalTasks(fallbackTasks);
             localStorage.setItem('grindo_tasks', JSON.stringify(fallbackTasks));
         }
+
+        const storedSelectedId = localStorage.getItem(SELECTED_TASK_STORAGE_KEY);
+        if (storedSelectedId) {
+            setSelectedId(storedSelectedId);
+        }
     }, []);
+
+    const handleSelectTask = (id: string | null) => {
+        setSelectedId(id);
+        if (id) {
+            localStorage.setItem(SELECTED_TASK_STORAGE_KEY, id);
+        } else {
+            localStorage.removeItem(SELECTED_TASK_STORAGE_KEY);
+        }
+    };
 
     const saveLocalTasks = (newTasks: Task[]) => {
         setLocalTasks(newTasks);
@@ -92,7 +107,7 @@ export default function DashboardClient({ tasks, user, tab = 'focus' }: { tasks 
         if (isLoggedIn) {
             await deleteTask(id);
             if (selectedId === id) {
-                setSelectedId(null);
+                handleSelectTask(null);
             }
         } else {
             const updated = localTasks.map(t => 
@@ -100,7 +115,7 @@ export default function DashboardClient({ tasks, user, tab = 'focus' }: { tasks 
             );
             saveLocalTasks(updated);
             if (selectedId === id) {
-                setSelectedId(null);
+                handleSelectTask(null);
             }
         }
     };
@@ -133,11 +148,12 @@ export default function DashboardClient({ tasks, user, tab = 'focus' }: { tasks 
                     focusTime={focusMinutes*60}
                     breakTime={breakMinutes*60}
                     isLoggedIn={isLoggedIn}
+                    isSettingsLoaded={isMounted}
                 />
                 <TaskForm 
                     tasks={activeTasks}
                     selectedId={selectedId}
-                    setSelectedId={setSelectedId}
+                    setSelectedId={handleSelectTask}
                     isLoggedIn={isLoggedIn}
                     onCreate={handleCreate}
                     onUpdate={handleUpdate}
